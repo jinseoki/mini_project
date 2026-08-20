@@ -1,0 +1,1 @@
+- [data-persistence](data-persistence.md) — Read when adding or changing where user-registered data (watchlist, study logs, etc.) is stored.

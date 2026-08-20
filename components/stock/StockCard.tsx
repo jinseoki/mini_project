@@ -3,6 +3,7 @@ import type { SignalResult } from "@/lib/signal";
 import type { ChangeDirection, NewsItem } from "@/lib/naver/types";
 
 import { SignalBadge } from "./SignalBadge";
+import { WatchlistToggleButton } from "./WatchlistToggleButton";
 
 const CHANGE_STYLE: Record<ChangeDirection, string> = {
   up: "text-[var(--price-up)]",
@@ -69,6 +70,7 @@ export function StockCard({
   changeDirection,
   news,
   signalResult,
+  watched = false,
 }: {
   code: string;
   name: string;
@@ -77,6 +79,7 @@ export function StockCard({
   changeDirection: ChangeDirection;
   news: NewsItem[];
   signalResult: SignalResult;
+  watched?: boolean;
 }) {
   return (
     <article className="mb-2.5 rounded-lg border border-border bg-card p-3.5">
@@ -94,7 +97,10 @@ export function StockCard({
           <span className="ml-1 text-[13px] font-medium">{price}</span>
           <span className={cn("text-[12.5px] font-semibold", CHANGE_STYLE[changeDirection])}>{changeRatio}</span>
         </div>
-        <SignalBadge signal={signalResult.signal} />
+        <div className="flex items-center gap-2">
+          <WatchlistToggleButton code={code} name={name} initialWatched={watched} />
+          <SignalBadge signal={signalResult.signal} />
+        </div>
       </div>
       <Evidence evidence={signalResult.evidence} />
       <NewsList news={news} />

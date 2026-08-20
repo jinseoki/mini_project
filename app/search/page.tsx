@@ -9,6 +9,7 @@ import { StockCard } from "@/components/stock/StockCard";
 import { getStockNews } from "@/lib/naver/news";
 import { findStockByExactName, getStockBasic } from "@/lib/naver/search";
 import { determineSignal } from "@/lib/signal";
+import { getWatchlist } from "@/lib/watchlist/store";
 
 export const metadata: Metadata = { title: "종목 검색" };
 export const dynamic = "force-dynamic";
@@ -19,7 +20,11 @@ async function SearchResult({ query }: { query: string }) {
     return <NotFoundPanel query={query} />;
   }
 
-  const [basic, news] = await Promise.all([getStockBasic(found.code, found.name), getStockNews(found.code)]);
+  const [basic, news, watchlist] = await Promise.all([
+    getStockBasic(found.code, found.name),
+    getStockNews(found.code),
+    getWatchlist().catch(() => []),
+  ]);
   // 세 목록 어디에도 없는 검색 전용 종목이라 "목록에 있다는 사실" 근거가 성립하지 않는다.
   const signalResult = determineSignal(null, news);
 
@@ -34,6 +39,7 @@ async function SearchResult({ query }: { query: string }) {
         changeDirection={basic.changeDirection}
         news={news}
         signalResult={signalResult}
+        watched={watchlist.some((entry) => entry.code === basic.code)}
       />
     </>
   );

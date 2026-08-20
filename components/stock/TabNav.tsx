@@ -10,6 +10,9 @@ const TABS = [
   { href: "/trading-value", label: "거래대금 상위" },
   { href: "/popular", label: "인기 종목" },
   { href: "/search", label: "종목 검색" },
+  { href: "/watchlist", label: "관심종목" },
+  { href: "/sector-top5", label: "업종 Top5" },
+  { href: "/theme-top5", label: "테마 Top5" },
 ] as const;
 
 export function TabNav() {
