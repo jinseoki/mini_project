@@ -10,7 +10,7 @@ test("인기 종목 목록이 열리고 종목 카드가 표시된다", async ({
 });
 
 test("네 개 탭 모두 이동할 수 있다", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/volume");
 
   await page.getByRole("link", { name: "거래대금 상위" }).click();
   await expect(page).toHaveURL(/\/trading-value$/);
@@ -22,5 +22,5 @@ test("네 개 탭 모두 이동할 수 있다", async ({ page }) => {
   await expect(page).toHaveURL(/\/search$/);
 
   await page.getByRole("link", { name: "거래량 상위" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/volume$/);
 });

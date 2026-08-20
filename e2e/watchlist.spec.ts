@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("종목 카드에서 관심종목으로 등록하면 관심종목 화면에서 확인하고 해제할 수 있다", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/volume");
 
   const firstCard = page.locator("article").first();
   await expect(firstCard).toBeVisible({ timeout: 30_000 });

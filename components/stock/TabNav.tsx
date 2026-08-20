@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 const TABS = [
-  { href: "/", label: "거래량 상위" },
+  { href: "/volume", label: "거래량 상위" },
   { href: "/trading-value", label: "거래대금 상위" },
   { href: "/popular", label: "인기 종목" },
   { href: "/search", label: "종목 검색" },

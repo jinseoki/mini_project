@@ -12,7 +12,7 @@ test("테마 Top5 목록이 열리고 항목마다 근거가 표시된다", asyn
 });
 
 test("업종 Top5, 테마 Top5 탭으로 이동할 수 있다", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/volume");
 
   await page.getByRole("link", { name: "업종 Top5" }).click();
   await expect(page).toHaveURL(/\/sector-top5$/);
