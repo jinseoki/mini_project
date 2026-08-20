@@ -1,0 +1,782 @@
+<!--
+  prototype shell: the review chrome every prototype starts from.
+
+  Keep this comment in the prototype you grow from here: it is the contract,
+  and later turns work from that file rather than from this one.
+
+  Contract (extend product screens; keep the review shell):
+  - Product:  .sh-stage contains only end-user product UI. Keep review notes,
+               rationale, instructions, and approval controls in conversation.
+  - Screens:  <section data-screen="slug" data-title="Label"> inside .sh-stage.
+               The selector, arrow keys, and #hash routing build themselves.
+               Use one option per product destination or distinct surface,
+               named by its product role. Keep baselines, variants, comparison
+               labels, steps, indexes, and progress out of names and states.
+               Links may use href="#slug".
+  - States:   "Default" is automatic. A screen declares only representative
+               presets in data-states="Empty,Error". Use natural, screen-specific
+               names. Reserve presets for important multi-step results, forced
+               data or errors, or materially different structure; keep one-click
+               and transient states as interactions. Use data-when="Empty" on
+               preset-only elements. Call prototypeShell.setState("Name") on
+               entry and setState("Default") on exit, including when repeated
+               actions cross a preset condition.
+  - Viewport: "vp (m)" cycles full / 390 / 768. The 390 preset is a
+               fixed-height, internally scrolling phone frame. Start a
+               mobile-first prototype by adding class="sh-vp-390" to <body>
+               (or a bootstrap classList.add before the chrome script runs).
+  - Pinning:  keep in-frame bars (tab bars, CTAs) inside the phone with
+               position: sticky; position: fixed pins to the browser window.
+  - Tokens:   replace the project-tokens block with project tokens copied
+               verbatim. Map differing names to --background, --foreground, and
+               --font afterwards; replace network fonts with a system stack and
+               note that substitution. Without a design system, keep this
+               palette as the finished style.
+  - Placeholders: .wf-pic stands in for pictures the prototype has no real
+               files for. Use real text everywhere text belongs.
+
+  - Chrome:   Keep exactly the screen selector, selected-screen state selector,
+               and viewport cycle. Chrome that needs explaining has failed.
+
+  Self-contained by design: no build, no framework, no network.
+-->
+<meta charset="utf-8">
+<title>Prototype — 거래량 상위 종목 뉴스 신호</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* ── project tokens: copied from app/globals.css (shadcn "neutral" base) ── */
+  :root {
+    --background: oklch(1 0 0);
+    --surface: oklch(1 0 0);
+    --card: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --muted: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.556 0 0);
+    --line: oklch(0.922 0 0);
+    --accent: oklch(0.97 0 0);
+    --accent-foreground: oklch(0.205 0 0);
+    --primary: oklch(0.205 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    --radius: 0.625rem;
+    --font: ui-sans-serif, -apple-system, "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
+
+    /* signal colors: traffic-light mapping (호재=green, 주의=amber, 중립=gray/white) */
+    --signal-positive: #16a34a;
+    --signal-positive-foreground: #ffffff;
+    --signal-caution: #d97706;
+    --signal-caution-foreground: #ffffff;
+    --signal-neutral: #ffffff;
+    --signal-neutral-foreground: var(--foreground);
+    /* price change (up/down), separate from signal color */
+    --price-up: #dc2626;
+    --price-down: #2563eb;
+  }
+
+  /* ── review chrome (sh-*): keep; extend product styles elsewhere ── */
+  * { box-sizing: border-box }
+  body {
+    margin: 0; padding: 0 0 40px;
+    background: var(--background, #f6f6f6); color: var(--foreground, #3a3a3a);
+    font-family: var(--font, system-ui, sans-serif);
+  }
+  .sh-bar {
+    position: sticky; top: 0; z-index: 999;
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    padding: 8px 12px; background: #191a1c; color: #d7d7d7;
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .sh-bar b, .sh-control-label { color: #8a8f98; font-weight: 500 }
+  .sh-control { display: inline-flex; gap: 5px; align-items: center }
+  .sh-bar button {
+    border: 1px solid #3a3d42; background: none; color: inherit;
+    font: inherit; padding: 2px 9px; border-radius: 99px; cursor: pointer;
+  }
+  .sh-bar select {
+    width: 170px; border: 1px solid #3a3d42; background: #232428; color: inherit;
+    font: inherit; padding: 3px 28px 3px 9px; border-radius: 7px; cursor: pointer;
+    color-scheme: dark;
+  }
+  #sh-screen { width: 190px }
+  .sh-bar button.on { background: #d7d7d7; color: #191a1c; border-color: #d7d7d7 }
+  .sh-spacer { flex: 1 }
+  .sh-stage { max-width: 960px; margin: 0 auto; padding: 12px 16px 0 }
+  [hidden] { display: none !important }
+
+  /* viewport presets */
+  .sh-vp-390 .sh-stage {
+    max-width: 390px; background: var(--background, #f6f6f6);
+    border: 10px solid #191a1c; border-radius: 28px;
+    padding: 16px 12px; height: min(844px, calc(100dvh - 52px));
+    overflow-y: auto; margin-top: 12px;
+  }
+  .sh-vp-768 .sh-stage {
+    max-width: 768px; border: 1px solid #c4c4c4; border-radius: 12px;
+    padding: 16px; margin-top: 12px;
+  }
+
+  /* placeholders */
+  .wf-pic  { border-radius: 4px; background:
+             repeating-linear-gradient(45deg, #e9e9e9, #e9e9e9 6px, #f2f2f2 6px, #f2f2f2 12px) }
+
+  /* ── product styles ── */
+  [data-component="AppHeader"] {
+    display: flex; align-items: center; gap: 16px; margin-bottom: 18px;
+    flex-wrap: wrap;
+  }
+  [data-component="AppHeader"] h1 {
+    font-size: 17px; font-weight: 600; margin: 0; white-space: nowrap;
+  }
+  [data-component="TabNav"] { display: flex; gap: 4px; }
+  [data-component="TabNav"] a {
+    display: inline-block; padding: 6px 14px; border-radius: calc(var(--radius) * 1.4);
+    font-size: 13px; font-weight: 500; text-decoration: none; color: var(--muted-foreground);
+  }
+  [data-component="TabNav"] a.is-active { background: var(--accent); color: var(--accent-foreground); }
+
+  [data-component="StockCard"] {
+    border: 1px solid var(--line); border-radius: var(--radius); background: var(--card);
+    padding: 14px 16px; margin-bottom: 10px;
+  }
+  [data-component="StockCard"] .row-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  }
+  [data-component="StockCard"] .name-block { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  [data-component="StockCard"] .name { font-size: 15px; font-weight: 600; }
+  [data-component="StockCard"] .code { font-size: 12px; color: var(--muted-foreground); }
+  [data-component="StockCard"] .price { font-size: 13px; font-weight: 500; margin-left: 4px; }
+  [data-component="StockCard"] .change { font-size: 12.5px; font-weight: 600; }
+  [data-component="StockCard"] .change.up { color: var(--price-up); }
+  [data-component="StockCard"] .change.down { color: var(--price-down); }
+  [data-component="StockCard"] .change.flat { color: var(--muted-foreground); }
+
+  [data-component="SignalBadge"] {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600;
+    padding: 3px 10px; border-radius: 999px; line-height: 1.6; white-space: nowrap;
+  }
+  [data-component="SignalBadge"][data-signal="호재"] { background: var(--signal-positive); color: var(--signal-positive-foreground); }
+  [data-component="SignalBadge"][data-signal="주의"] { background: var(--signal-caution); color: var(--signal-caution-foreground); }
+  [data-component="SignalBadge"][data-signal="중립"] { background: var(--signal-neutral); color: var(--signal-neutral-foreground); border: 1px solid var(--line); }
+
+  [data-component="StockCard"] .evidence {
+    margin-top: 6px; font-size: 12.5px; color: var(--muted-foreground);
+  }
+  [data-component="StockCard"] .evidence b { color: var(--foreground); font-weight: 500; }
+  a.news-link {
+    color: inherit; text-decoration: underline; text-decoration-color: var(--line);
+    text-underline-offset: 2px; cursor: pointer;
+  }
+  a.news-link:hover { text-decoration-color: currentColor; }
+  [data-component="StockCard"] .news-list {
+    list-style: none; margin: 10px 0 0; padding: 10px 0 0; border-top: 1px solid var(--line);
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  [data-component="StockCard"] .news-list li {
+    font-size: 13px; line-height: 1.5; padding-left: 12px; position: relative;
+  }
+  [data-component="StockCard"] .news-list li::before {
+    content: "·"; position: absolute; left: 0; color: var(--muted-foreground);
+  }
+  [data-component="StockCard"] .news-empty {
+    margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line);
+    font-size: 13px; color: var(--muted-foreground); font-style: italic;
+  }
+
+  [data-component="SectionHeading"] { font-size: 13px; color: var(--muted-foreground); margin: 0 0 10px; }
+
+  [data-component="LoadingList"] .skeleton-row {
+    height: 78px; border-radius: var(--radius); margin-bottom: 10px;
+  }
+
+  [data-component="ErrorPanel"], [data-component="NotFoundPanel"] {
+    border: 1px solid var(--line); border-radius: var(--radius); background: var(--muted);
+    padding: 28px 20px; text-align: center; color: var(--muted-foreground); font-size: 13.5px;
+  }
+  [data-component="ErrorPanel"] p, [data-component="NotFoundPanel"] p { margin: 0 0 12px; }
+  [data-component="RetryButton"] {
+    border: 1px solid var(--line); background: var(--surface); color: var(--foreground);
+    font: inherit; font-size: 13px; font-weight: 500; padding: 6px 16px; border-radius: 999px;
+    cursor: pointer;
+  }
+
+  [data-component="SearchBar"] {
+    display: flex; gap: 8px; margin-bottom: 18px;
+  }
+  [data-component="SearchBar"] input {
+    flex: 1; border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 9px 12px; font: inherit; font-size: 14px; background: var(--surface); color: var(--foreground);
+  }
+  [data-component="SearchBar"] button {
+    border: 1px solid var(--foreground); background: var(--foreground); color: var(--background);
+    font: inherit; font-size: 13.5px; font-weight: 500; padding: 0 18px; border-radius: var(--radius);
+    cursor: pointer;
+  }
+  [data-component="SearchPrompt"] {
+    padding: 40px 16px; text-align: center; color: var(--muted-foreground); font-size: 13.5px;
+  }
+  [data-component="ResultMeta"] { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  [data-component="ResultMeta"] a { font-size: 12.5px; color: var(--muted-foreground); }
+</style>
+
+<header class="sh-bar">
+  <b>proto</b>
+  <label class="sh-control"><span class="sh-control-label">screen</span><select id="sh-screen"></select></label>
+  <span class="sh-spacer"></span>
+  <label class="sh-control"><span class="sh-control-label">state</span><select id="sh-state"></select></label>
+  <button id="sh-vp">vp: full (m)</button>
+</header>
+
+<main class="sh-stage">
+
+  <section data-screen="list" data-title="거래량 상위" data-states="Loading,Error">
+    <div data-component="AppHeader">
+      <h1>거래량 상위 종목</h1>
+      <nav data-component="TabNav">
+        <a href="#list" class="is-active">거래량 상위</a>
+        <a href="#trading-value">거래대금 상위</a>
+        <a href="#popular">인기 종목</a>
+        <a href="#search">종목 검색</a>
+      </nav>
+    </div>
+
+    <p data-component="SectionHeading" data-when="Default">오늘 거래량 상위 종목 20개 중 12개 표시 · 각 종목의 관련 뉴스와 신호를 함께 확인하세요.</p>
+
+    <!-- Default: populated list -->
+    <div data-when="Default">
+      <article data-component="StockCard">
+        <div class="row-top">
+          <div class="name-block"><span class="name">SK하이닉스</span><span class="code">000660</span><span class="price">187,300원</span><span class="change up">+3.8%</span></div>
+          <span data-component="SignalBadge" data-signal="호재">● 호재</span>
+        </div>
+        <p class="evidence">근거: <b><a href="#" class="news-link" onclick="return false">“SK하이닉스, HBM4 조기 양산으로 역대 최대 분기 실적 전망”</a></b></p>
+        <ul class="news-list">
+          <li><a href="#" class="news-link" onclick="return false">SK하이닉스, HBM4 조기 양산으로 역대 최대 분기 실적 전망</a></li>
+          <li><a href="#" class="news-link" onclick="return false">SK하이닉스 목표주가 상향 잇따라</a></li>
+          <li><a href="#" class="news-link" onclick="return false">SK하이닉스, 차세대 D램 공정 전환 발표</a></li>
+        </ul>
+      </article>
+
+      <article data-component="StockCard">
+        <div class="row-top">
+          <div class="name-block"><span class="name">삼성전자</span><span class="code">005930</span><span class="price">71,200원</span><span class="change up">+0.4%</span></div>
+          <span data-component="SignalBadge" data-signal="중립">– 중립</span>
+        </div>
+        <p class="evidence">근거: <b>거래량 상위 종목</b> (관련 뉴스에 특이 키워드 없음)</p>
+        <ul class="news-list">
+          <li><a href="#" class="news-link" onclick="return false">삼성전자, 3분기 영업이익 전년 대비 소폭 감소</a></li>
+          <li><a href="#" class="news-link" onclick="return false">삼성전자 파운드리 신규 고객사 확보 논의</a></li>
+        </ul>
+      </article>
+
+      <article data-component="StockCard">
+        <div class="row-top">
+          <div class="name-block"><span class="name">에코프로</span><span class="code">086520</span><span class="price">92,400원</span><span class="change down">-2.1%</span></div>
+          <span data-component="SignalBadge" data-signal="주의">! 주의</span>
+        </div>
+        <p class="evidence">근거: <b><a href="#" class="news-link" onclick="return false">“에코프로, 전구체 공장 화재로 일부 라인 가동 중단”</a></b></p>
+        <ul class="news-list">
+          <li><a href="#" class="news-link" onclick="return false">에코프로, 전구체 공장 화재로 일부 라인 가동 중단</a></li>
+          <li><a href="#" class="news-link" onclick="return false">에코프로 리콜 관련 조사 착수</a></li>
+        </ul>
+      </article>
+
+      <article data-component="StockCard">
+        <div class="row-top">
+          <div class="name-block"><span class="name">두산에너빌리티</span><span class="code">034020</span><span class="price">21,150원</span><span class="change up">+4.6%</span></div>
+          <span data-component="SignalBadge" data-signal="호재">● 호재</span>
+        </div>
+        <p class="evidence">근거: <b><a href="#" class="news-link" onclick="return false">“두산에너빌리티, 체코 원전 수주 확정”</a></b></p>
+        <ul class="news-list">
+          <li><a href="#" class="news-link" onclick="return false">두산에너빌리티, 체코 원전 수주 확정</a></li>
+          <li><a href="#" class="news-link" onclick="return false">두산에너빌리티 실적 호조에 목표주가 상향</a></li>
+        </ul>
+      </article>
+
+      <article data-component="StockCard">
+        <div class="row-top">
+          <div class="name-block"><span class="name">카카오</span><span class="code">035720</span><span class="price">38,700원</span><span class="change down">-1.3%</span></div>
+          <span data-component="SignalBadge" data-signal="주의">! 주의</span>
+        </div>
+        <p class="evidence">근거: <b><a href="#" class="news-link" onclick="return false">“카카오, 공정위 제재 검토 소식에 주가 출렁”</a></b></p>
+        <ul class="news-list">
+          <li><a href="#" class="news-link" onclick="return false">카카오, 공정위 제재 검토 소식에 주가 출렁</a></li>
+          <li><a href="#" class="news-link" onclick="return false">카카오모빌리티 대리운전 자회사 매각 검토</a></li>
+        </ul>
+      </article>
+
+      <article data-component="StockCard">
+        <div class="row-top">
+          <div class="name-block"><span class="name">신라젠</span><span class="code">215600</span><span class="price">1,842원</span><span class="change up">+0.8%</span></div>
+          <span data-component="SignalBadge" data-signal="중립">– 중립</span>
+        </div>
+        <p class="evidence">근거: <b>거래량 상위 종목</b></p>
+        <p class="news-empty">관련 뉴스 없음</p>
+      </article>
+
+      <article data-component="StockCard">
+        <div class="row-top">
+          <div class="name-block"><span class="name">셀트리온</span><span class="code">068270</span><span class="price">178,900원</span><span class="change up">+2.7%</span></div>
+          <span data-component="SignalBadge" data-signal="호재">● 호재</span>
+        </div>
+        <p class="evidence">근거: <b><a href="#" class="news-link" onclick="return false">“셀트리온, 신제품 흥행에 미국 매출 역대 최대”</a></b></p>
+        <ul class="news-list">
+          <li><a href="#" class="news-link" onclick="return false">셀트리온, 신제품 흥행에 미국 매출 역대 최대</a></li>
+          <li><a href="#" class="news-link" onclick="return false">셀트리온 유럽 파트너사와 추가 공급계약</a></li>
+        </ul>
+      </article>
+
+      <article data-component="StockCard">
+        <div class="row-top">
+          <div class="name-block"><span class="name">신풍제약</span><span class="code">019170</span><span class="price">12,340원</span><span class="change down">-3.4%</span></div>
+          <span data-component="SignalBadge" data-signal="주의">! 주의</span>
+        </div>
+        <p class="evidence">근거: <b><a href="#" class="news-link" onclick="return false">“신풍제약, 품질 논란에 식약처 조사”</a></b></p>
+        <ul class="news-list">
+          <li><a href="#" class="news-link" onclick="return false">신풍제약, 품질 논란에 식약처 조사</a></li>
+          <li><a href="#" class="news-link" onclick="return false">신풍제약 임상 실패로 파이프라인 축소 우려</a></li>
+        </ul>
+      </article>
+
+      <article data-component="StockCard">
+        <div class="row-top">
+          <div class="name-block"><span class="name">LG에너지솔루션</span><span class="code">373220</span><span class="price">412,000원</span><span class="change up">+0.2%</span></div>
+          <span data-component="SignalBadge" data-signal="중립">– 중립</span>
+        </div>
+        <p class="evidence">근거: <b>거래량 상위 종목</b> (관련 뉴스에 특이 키워드 없음)</p>
+        <ul class="news-list">
+          <li><a href="#" class="news-link" onclick="return false">LG에너지솔루션, 북미 공장 증설 검토</a></li>
+          <li><a href="#" class="news-link" onclick="return false">LG에너지솔루션 3분기 실적 컨센서스 부합</a></li>
+        </ul>
+      </article>
+
+      <article data-component="StockCard">
+        <div class="row-top">
+          <div class="name-block"><span class="name">알테오젠</span><span class="code">196170</span><span class="price">289,500원</span><span class="change up">+5.1%</span></div>
+          <span data-component="SignalBadge" data-signal="호재">● 호재</span>
+        </div>
+        <p class="evidence">근거: <b><a href="#" class="news-link" onclick="return false">“알테오젠, 글로벌 제약사와 대규모 기술수출 계약 체결”</a></b></p>
+        <ul class="news-list">
+          <li><a href="#" class="news-link" onclick="return false">알테오젠, 글로벌 제약사와 대규모 기술수출 계약 체결</a></li>
+          <li><a href="#" class="news-link" onclick="return false">알테오젠 목표주가 잇따라 상향</a></li>
+        </ul>
+      </article>
+
+      <article data-component="StockCard">
+        <div class="row-top">
+          <div class="name-block"><span class="name">대한항공</span><span class="code">003490</span><span class="price">22,050원</span><span class="change down">-0.9%</span></div>
+          <span data-component="SignalBadge" data-signal="주의">! 주의</span>
+        </div>
+        <p class="evidence">근거: <b><a href="#" class="news-link" onclick="return false">“대한항공 기내식 이물질 논란 확산”</a></b></p>
+        <ul class="news-list">
+          <li><a href="#" class="news-link" onclick="return false">대한항공 기내식 이물질 논란 확산</a></li>
+          <li><a href="#" class="news-link" onclick="return false">대한항공 노조 파업 예고</a></li>
+        </ul>
+      </article>
+
+      <article data-component="StockCard">
+        <div class="row-top">
+          <div class="name-block"><span class="name">HLB</span><span class="code">028300</span><span class="price">68,300원</span><span class="change up">+0.1%</span></div>
+          <span data-component="SignalBadge" data-signal="중립">– 중립</span>
+        </div>
+        <p class="evidence">근거: <b>거래량 상위 종목</b> (관련 뉴스에 특이 키워드 없음)</p>
+        <ul class="news-list">
+          <li><a href="#" class="news-link" onclick="return false">HLB, 리보세라닙 미국 FDA 재심사 신청</a></li>
+          <li><a href="#" class="news-link" onclick="return false">HLB 관련 임상 데이터 발표 예정</a></li>
+        </ul>
+      </article>
+    </div>
+
+    <!-- Loading preset -->
+    <div data-when="Loading">
+      <div data-component="LoadingList">
+        <div class="skeleton-row wf-pic"></div>
+        <div class="skeleton-row wf-pic"></div>
+        <div class="skeleton-row wf-pic"></div>
+        <div class="skeleton-row wf-pic"></div>
+      </div>
+    </div>
+
+    <!-- Error preset -->
+    <div data-when="Error">
+      <div data-component="ErrorPanel">
+        <p>거래량 상위 목록을 불러오지 못했습니다. 네트워크 상태를 확인한 뒤 다시 시도해주세요.</p>
+        <button data-component="RetryButton" onclick="prototypeShell.setState('Default')">다시 시도</button>
+      </div>
+    </div>
+  </section>
+
+  <section data-screen="trading-value" data-title="거래대금 상위" data-states="Loading,Error">
+    <div data-component="AppHeader">
+      <h1>거래대금 상위 종목</h1>
+      <nav data-component="TabNav">
+        <a href="#list">거래량 상위</a>
+        <a href="#trading-value" class="is-active">거래대금 상위</a>
+        <a href="#popular">인기 종목</a>
+        <a href="#search">종목 검색</a>
+      </nav>
+    </div>
+
+    <p data-component="SectionHeading" data-when="Default">오늘 거래대금(거래량 × 체결가) 상위 종목 · 각 종목의 관련 뉴스와 신호를 함께 확인하세요.</p>
+
+    <div data-when="Default">
+      <article data-component="StockCard">
+        <div class="row-top">
+          <div class="name-block"><span class="name">삼성전자</span><span class="code">005930</span><span class="price">71,200원</span><span class="change up">+0.4%</span></div>
+          <span data-component="SignalBadge" data-signal="중립">– 중립</span>
+        </div>
+        <p class="evidence">근거: <b>거래대금 상위 종목</b> (관련 뉴스에 특이 키워드 없음)</p>
+        <ul class="news-list">
+          <li><a href="#" class="news-link" onclick="return false">삼성전자, 3분기 영업이익 전년 대비 소폭 감소</a></li>
+          <li><a href="#" class="news-link" onclick="return false">삼성전자 파운드리 신규 고객사 확보 논의</a></li>
+        </ul>
+      </article>
+
+      <article data-component="StockCard">
+        <div class="row-top">
+          <div class="name-block"><span class="name">LG에너지솔루션</span><span class="code">373220</span><span class="price">412,000원</span><span class="change up">+0.2%</span></div>
+          <span data-component="SignalBadge" data-signal="중립">– 중립</span>
+        </div>
+        <p class="evidence">근거: <b>거래대금 상위 종목</b> (관련 뉴스에 특이 키워드 없음)</p>
+        <ul class="news-list">
+          <li><a href="#" class="news-link" onclick="return false">LG에너지솔루션, 북미 공장 증설 검토</a></li>
+          <li><a href="#" class="news-link" onclick="return false">LG에너지솔루션 3분기 실적 컨센서스 부합</a></li>
+        </ul>
+      </article>
+
+      <article data-component="StockCard">
+        <div class="row-top">
+          <div class="name-block"><span class="name">NAVER</span><span class="code">035420</span><span class="price">214,000원</span><span class="change up">+1.6%</span></div>
+          <span data-component="SignalBadge" data-signal="호재">● 호재</span>
+        </div>
+        <p class="evidence">근거: <b><a href="#" class="news-link" onclick="return false">“NAVER, AI 검색 기능 정식 출시로 이용자 급증”</a></b></p>
+        <ul class="news-list">
+          <li><a href="#" class="news-link" onclick="return false">NAVER, AI 검색 기능 정식 출시로 이용자 급증</a></li>
+          <li><a href="#" class="news-link" onclick="return false">NAVER 목표주가 상향 리포트 잇따라</a></li>
+        </ul>
+      </article>
+
+      <article data-component="StockCard">
+        <div class="row-top">
+          <div class="name-block"><span class="name">현대차</span><span class="code">005380</span><span class="price">231,500원</span><span class="change down">-1.1%</span></div>
+          <span data-component="SignalBadge" data-signal="주의">! 주의</span>
+        </div>
+        <p class="evidence">근거: <b><a href="#" class="news-link" onclick="return false">“현대차, 미국 공장 리콜 대상 확대”</a></b></p>
+        <ul class="news-list">
+          <li><a href="#" class="news-link" onclick="return false">현대차, 미국 공장 리콜 대상 확대</a></li>
+          <li><a href="#" class="news-link" onclick="return false">현대차 3분기 인센티브 증가로 수익성 우려</a></li>
+        </ul>
+      </article>
+
+      <article data-component="StockCard">
+        <div class="row-top">
+          <div class="name-block"><span class="name">포스코홀딩스</span><span class="code">005490</span><span class="price">398,000원</span><span class="change up">+2.4%</span></div>
+          <span data-component="SignalBadge" data-signal="호재">● 호재</span>
+        </div>
+        <p class="evidence">근거: <b><a href="#" class="news-link" onclick="return false">“포스코홀딩스, 2차전지 소재 대규모 수주 확정”</a></b></p>
+        <ul class="news-list">
+          <li><a href="#" class="news-link" onclick="return false">포스코홀딩스, 2차전지 소재 대규모 수주 확정</a></li>
+          <li><a href="#" class="news-link" onclick="return false">포스코홀딩스 목표주가 상향</a></li>
+        </ul>
+      </article>
+
+      <article data-component="StockCard">
+        <div class="row-top">
+          <div class="name-block"><span class="name">SK하이닉스</span><span class="code">000660</span><span class="price">187,300원</span><span class="change up">+3.8%</span></div>
+          <span data-component="SignalBadge" data-signal="호재">● 호재</span>
+        </div>
+        <p class="evidence">근거: <b><a href="#" class="news-link" onclick="return false">“SK하이닉스, HBM4 조기 양산으로 역대 최대 분기 실적 전망”</a></b></p>
+        <ul class="news-list">
+          <li><a href="#" class="news-link" onclick="return false">SK하이닉스, HBM4 조기 양산으로 역대 최대 분기 실적 전망</a></li>
+          <li><a href="#" class="news-link" onclick="return false">SK하이닉스 목표주가 상향 잇따라</a></li>
+        </ul>
+      </article>
+    </div>
+
+    <div data-when="Loading">
+      <div data-component="LoadingList">
+        <div class="skeleton-row wf-pic"></div>
+        <div class="skeleton-row wf-pic"></div>
+        <div class="skeleton-row wf-pic"></div>
+      </div>
+    </div>
+
+    <div data-when="Error">
+      <div data-component="ErrorPanel">
+        <p>거래대금 상위 목록을 불러오지 못했습니다. 네트워크 상태를 확인한 뒤 다시 시도해주세요.</p>
+        <button data-component="RetryButton" onclick="prototypeShell.setState('Default')">다시 시도</button>
+      </div>
+    </div>
+  </section>
+
+  <section data-screen="popular" data-title="인기 종목" data-states="Loading,Error">
+    <div data-component="AppHeader">
+      <h1>인기 종목</h1>
+      <nav data-component="TabNav">
+        <a href="#list">거래량 상위</a>
+        <a href="#trading-value">거래대금 상위</a>
+        <a href="#popular" class="is-active">인기 종목</a>
+        <a href="#search">종목 검색</a>
+      </nav>
+    </div>
+
+    <p data-component="SectionHeading" data-when="Default">네이버 실시간 인기 검색 종목 · 각 종목의 관련 뉴스와 신호를 함께 확인하세요.</p>
+
+    <div data-when="Default">
+      <article data-component="StockCard">
+        <div class="row-top">
+          <div class="name-block"><span class="name">에코프로비엠</span><span class="code">247540</span><span class="price">154,200원</span><span class="change down">-1.8%</span></div>
+          <span data-component="SignalBadge" data-signal="주의">! 주의</span>
+        </div>
+        <p class="evidence">근거: <b><a href="#" class="news-link" onclick="return false">“에코프로비엠, 유럽 배터리 공장 가동률 하락에 적자 우려”</a></b></p>
+        <ul class="news-list">
+          <li><a href="#" class="news-link" onclick="return false">에코프로비엠, 유럽 배터리 공장 가동률 하락에 적자 우려</a></li>
+        </ul>
+      </article>
+
+      <article data-component="StockCard">
+        <div class="row-top">
+          <div class="name-block"><span class="name">레인보우로보틱스</span><span class="code">277810</span><span class="price">156,800원</span><span class="change up">+6.3%</span></div>
+          <span data-component="SignalBadge" data-signal="호재">● 호재</span>
+        </div>
+        <p class="evidence">근거: <b><a href="#" class="news-link" onclick="return false">“레인보우로보틱스, 삼성전자와 협업 로봇 대규모 공급계약 체결”</a></b></p>
+        <ul class="news-list">
+          <li><a href="#" class="news-link" onclick="return false">레인보우로보틱스, 삼성전자와 협업 로봇 대규모 공급계약 체결</a></li>
+          <li><a href="#" class="news-link" onclick="return false">레인보우로보틱스 목표주가 잇따라 상향</a></li>
+        </ul>
+      </article>
+
+      <article data-component="StockCard">
+        <div class="row-top">
+          <div class="name-block"><span class="name">이수페타시스</span><span class="code">007660</span><span class="price">44,650원</span><span class="change up">+0.3%</span></div>
+          <span data-component="SignalBadge" data-signal="중립">– 중립</span>
+        </div>
+        <p class="evidence">근거: <b>인기 검색 종목</b> (관련 뉴스에 특이 키워드 없음)</p>
+        <ul class="news-list">
+          <li><a href="#" class="news-link" onclick="return false">이수페타시스, AI 서버 기판 수요 관련 컨퍼런스콜 예정</a></li>
+        </ul>
+      </article>
+
+      <article data-component="StockCard">
+        <div class="row-top">
+          <div class="name-block"><span class="name">파두</span><span class="code">440110</span><span class="price">18,920원</span><span class="change down">-2.6%</span></div>
+          <span data-component="SignalBadge" data-signal="주의">! 주의</span>
+        </div>
+        <p class="evidence">근거: <b><a href="#" class="news-link" onclick="return false">“파두, 3분기도 적자 지속 전망에 투자심리 위축”</a></b></p>
+        <ul class="news-list">
+          <li><a href="#" class="news-link" onclick="return false">파두, 3분기도 적자 지속 전망에 투자심리 위축</a></li>
+        </ul>
+      </article>
+
+      <article data-component="StockCard">
+        <div class="row-top">
+          <div class="name-block"><span class="name">신라젠</span><span class="code">215600</span><span class="price">1,842원</span><span class="change up">+0.8%</span></div>
+          <span data-component="SignalBadge" data-signal="중립">– 중립</span>
+        </div>
+        <p class="evidence">근거: <b>인기 검색 종목</b></p>
+        <p class="news-empty">관련 뉴스 없음</p>
+      </article>
+    </div>
+
+    <div data-when="Loading">
+      <div data-component="LoadingList">
+        <div class="skeleton-row wf-pic"></div>
+        <div class="skeleton-row wf-pic"></div>
+        <div class="skeleton-row wf-pic"></div>
+      </div>
+    </div>
+
+    <div data-when="Error">
+      <div data-component="ErrorPanel">
+        <p>인기 종목 목록을 불러오지 못했습니다. 네트워크 상태를 확인한 뒤 다시 시도해주세요.</p>
+        <button data-component="RetryButton" onclick="prototypeShell.setState('Default')">다시 시도</button>
+      </div>
+    </div>
+  </section>
+
+  <section data-screen="search" data-title="종목 검색" data-states="Loading,Error">
+    <div data-component="AppHeader">
+      <h1>종목 검색</h1>
+      <nav data-component="TabNav">
+        <a href="#list">거래량 상위</a>
+        <a href="#trading-value">거래대금 상위</a>
+        <a href="#popular">인기 종목</a>
+        <a href="#search" class="is-active">종목 검색</a>
+      </nav>
+    </div>
+
+    <div data-component="SearchBar" data-when="Default">
+      <input id="search-input" type="text" placeholder="종목명을 입력하세요 (예: 네이버, 이마트)" onkeydown="if(event.key==='Enter') runSearch()">
+      <button onclick="runSearch()">검색</button>
+    </div>
+
+    <div id="search-result" data-when="Default">
+      <div data-component="SearchPrompt">종목명을 입력하고 검색하면 관련 뉴스와 신호를 확인할 수 있습니다.</div>
+    </div>
+
+    <!-- Loading preset: forced, simulates in-flight fetch after pressing search -->
+    <div data-when="Loading">
+      <div data-component="SearchBar">
+        <input type="text" value="네이버" disabled>
+        <button disabled>검색</button>
+      </div>
+      <div data-component="LoadingList">
+        <div class="skeleton-row wf-pic"></div>
+      </div>
+    </div>
+
+    <!-- Error preset: forced, simulates fetch failure for the searched stock -->
+    <div data-when="Error">
+      <div data-component="SearchBar">
+        <input type="text" value="네이버" disabled>
+        <button disabled>검색</button>
+      </div>
+      <div data-component="ErrorPanel">
+        <p>‘네이버’의 뉴스를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.</p>
+        <button data-component="RetryButton" onclick="prototypeShell.setState('Default')">다시 시도</button>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<script>
+  // ── product data + behavior (search) ──
+  const SEARCH_DB = {
+    "네이버": {
+      code: "035420", signal: "호재", price: "214,000원", change: "+1.6%", changeDir: "up",
+      evidenceNews: "네이버, AI 검색 기능 정식 출시로 이용자 급증",
+      news: ["네이버, AI 검색 기능 정식 출시로 이용자 급증", "네이버 목표주가 상향 리포트 잇따라"]
+    },
+    "이마트": {
+      code: "139480", signal: "주의", price: "68,900원", change: "-0.6%", changeDir: "down",
+      evidenceNews: "이마트, 오프라인 매출 부진 지속에 적자 전환 우려",
+      news: ["이마트, 오프라인 매출 부진 지속에 적자 전환 우려"]
+    },
+    "삼성바이오로직스": {
+      code: "207940", signal: "중립", price: "812,000원", change: "+0.9%", changeDir: "up",
+      evidenceNews: null,
+      news: ["삼성바이오로직스, 4공장 가동률 관련 컨퍼런스콜 예정", "삼성바이오로직스 위탁생산 계약 갱신"]
+    },
+    "한국전력": {
+      code: "015760", signal: "중립", price: "19,830원", change: "±0.0%", changeDir: "flat",
+      evidenceNews: null,
+      news: []
+    }
+  };
+
+  function renderResult(name, entry) {
+    const badgeGlyph = { "호재": "●", "주의": "!", "중립": "–" }[entry.signal];
+    const evidenceHtml = entry.evidenceNews
+      ? `근거: <b><a href="#" class="news-link" onclick="return false">“${entry.evidenceNews}”</a></b>`
+      : `근거: <b>특이 키워드 없음</b> (거래량 상위 목록에 없는 종목이라 근거는 뉴스 키워드 매칭 결과만 반영)`;
+    const newsHtml = entry.news.length
+      ? `<ul class="news-list">${entry.news.map(n => `<li><a href="#" class="news-link" onclick="return false">${n}</a></li>`).join('')}</ul>`
+      : `<p class="news-empty">관련 뉴스 없음</p>`;
+    return `
+      <div data-component="ResultMeta"><a href="#list">← 거래량 상위 목록으로</a></div>
+      <article data-component="StockCard">
+        <div class="row-top">
+          <div class="name-block"><span class="name">${name}</span><span class="code">${entry.code}</span><span class="price">${entry.price}</span><span class="change ${entry.changeDir}">${entry.change}</span></div>
+          <span data-component="SignalBadge" data-signal="${entry.signal}">${badgeGlyph} ${entry.signal}</span>
+        </div>
+        <p class="evidence">${evidenceHtml}</p>
+        ${newsHtml}
+      </article>`;
+  }
+
+  function renderNotFound(query) {
+    return `
+      <div data-component="ResultMeta"><a href="#list">← 거래량 상위 목록으로</a></div>
+      <div data-component="NotFoundPanel">
+        <p>‘${query}’와 일치하는 종목을 찾을 수 없습니다. 종목명을 다시 확인해주세요.</p>
+      </div>`;
+  }
+
+  function runSearch() {
+    const input = document.getElementById('search-input');
+    const query = input.value.trim();
+    const target = document.getElementById('search-result');
+    if (!query) {
+      target.innerHTML = `<div data-component="SearchPrompt">종목명을 입력하고 검색하면 관련 뉴스와 신호를 확인할 수 있습니다.</div>`;
+      return;
+    }
+    const entry = SEARCH_DB[query];
+    target.innerHTML = entry ? renderResult(query, entry) : renderNotFound(query);
+  }
+</script>
+
+<script>
+  const stage = document.querySelector('.sh-stage');
+  const screens = [...stage.querySelectorAll('[data-screen]')];
+  const screenSelect = document.getElementById('sh-screen');
+  const stateSelect = document.getElementById('sh-state');
+  const vpBtn = document.getElementById('sh-vp');
+  let current = null;
+  let currentStates = [];
+
+  screens.forEach(s => {
+    const option = document.createElement('option');
+    option.textContent = s.dataset.title || s.dataset.screen;
+    option.value = s.dataset.screen;
+    screenSelect.append(option);
+  });
+  screenSelect.onchange = () => show(screenSelect.value);
+
+  function show(slug) {
+    current = screens.find(s => s.dataset.screen === slug) || screens[0];
+    screens.forEach(s => s.hidden = s !== current);
+    screenSelect.value = current.dataset.screen;
+    history.replaceState(null, '', '#' + current.dataset.screen);
+    buildStates();
+  }
+
+  function buildStates() {
+    const declared = (current.dataset.states || '').split(',').map(x => x.trim()).filter(Boolean);
+    currentStates = ['Default', ...declared.filter(name => name !== 'Default')];
+    stateSelect.innerHTML = '';
+    currentStates.forEach(name => {
+      const option = document.createElement('option');
+      option.textContent = name;
+      option.value = name;
+      stateSelect.append(option);
+    });
+    applyState('Default');
+  }
+
+  function applyState(name) {
+    const active = currentStates.includes(name) ? name : 'Default';
+    current.querySelectorAll('[data-when]').forEach(el => {
+      el.hidden = !el.dataset.when.split(',').map(x => x.trim()).includes(active);
+    });
+    stateSelect.value = active;
+  }
+  stateSelect.onchange = () => applyState(stateSelect.value);
+
+  window.prototypeShell = {
+    showScreen: show,
+    setState: applyState,
+    getScreen: () => current?.dataset.screen,
+    getState: () => stateSelect.value
+  };
+
+  const VPS = ['full', '390', '768'];
+  let vp = VPS.find(v => document.body.classList.contains('sh-vp-' + v)) || 'full';
+  function applyVp() {
+    VPS.forEach(v => document.body.classList.toggle('sh-vp-' + v, v === vp && v !== 'full'));
+    vpBtn.textContent = 'vp: ' + vp + ' (m)';
+    vpBtn.classList.toggle('on', vp !== 'full');
+  }
+  vpBtn.onclick = () => { vp = VPS[(VPS.indexOf(vp) + 1) % VPS.length]; applyVp(); };
+  applyVp();
+
+  addEventListener('keydown', e => {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const i = screens.indexOf(current);
+    if (e.key === 'ArrowRight') show(screens[(i + 1) % screens.length].dataset.screen);
+    if (e.key === 'ArrowLeft') show(screens[(i - 1 + screens.length) % screens.length].dataset.screen);
+    if (e.key === 'm') vpBtn.click();
+  });
+
+  addEventListener('hashchange', () => show(location.hash.slice(1)));
+  show(location.hash.slice(1));
+</script>
